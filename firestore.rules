@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email']) &&
+             data.uid == request.auth.uid &&
+             data.email is string;
+    }
+    
+    function isValidInteraction(data) {
+      return data.keys().hasAll(['userId', 'productId', 'type', 'timestamp']) &&
+             data.userId == request.auth.uid &&
+             data.type in ['click', 'order'];
+    }
+
+    // User Profiles
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    // Product Catalog
+    match /products/{productId} {
+      allow read: if true; // Publicly readable
+      allow write: if false; // Only admin (manual) can write for now
+    }
+
+    // Interactions
+    match /interactions/{interactionId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidInteraction(request.resource.data);
+      allow update, delete: if false;
+    }
+  }
+}
